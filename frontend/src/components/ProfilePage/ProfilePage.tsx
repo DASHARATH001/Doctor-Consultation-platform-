@@ -11,7 +11,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import React, { ChangeEvent, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import Header from "../landing/Header";
@@ -19,7 +19,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
-import { el } from "date-fns/locale";
 import {
   Select,
   SelectContent,
@@ -34,6 +33,7 @@ import { Checkbox } from "../ui/checkbox";
 interface ProfileProps {
   userType: "doctor" | "patient";
 }
+
 const ProfilePage = ({ userType }: ProfileProps) => {
   const { user, fetchProfile, updateProfile, loading } = userAuthStore();
   const [activeSection, setActiveSection] = useState("about");
@@ -67,7 +67,6 @@ const ProfilePage = ({ userType }: ProfileProps) => {
       phone: "",
       relationship: "",
     },
-
     availabilityRange: {
       startDate: "",
       endDate: "",
@@ -136,6 +135,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
       setFormData((prev: any) => ({ ...prev, [field]: value }));
     }
   };
+
   const handleArrayChnage = (
     field: string,
     index: number,
@@ -207,7 +207,55 @@ const ProfilePage = ({ userType }: ProfileProps) => {
 
   const handleSave = async () => {
     try {
-      await updateProfile(formData);
+      const payload =
+        userType === "doctor"
+          ? {
+              name: formData.name,
+              about: formData.about,
+              specialization: formData.specialization,
+              category: Array.isArray(formData.category) ? formData.category : [],
+              qualification: formData.qualification,
+              experience: Number(formData.experience) || 0,
+              fees: Number(formData.fees) || 0,
+              hospitalInfo: {
+                name: formData.hospitalInfo?.name || "",
+                address: formData.hospitalInfo?.address || "",
+                city: formData.hospitalInfo?.city || "",
+              },
+              availabilityRange: {
+                startDate: formData.availabilityRange?.startDate || "",
+                endDate: formData.availabilityRange?.endDate || "",
+                excludedWeekdays:
+                  formData.availabilityRange?.excludedWeekdays || [],
+              },
+              dailyTimeRanges: Array.isArray(formData.dailyTimeRanges)
+                ? formData.dailyTimeRanges.filter(
+                    (item: any) => item?.start && item?.end
+                  )
+                : [],
+              slotDurationMinutes: Number(formData.slotDurationMinutes) || 30,
+            }
+          : {
+              name: formData.name,
+              phone: formData.phone,
+              dob: formData.dob,
+              gender: formData.gender,
+              bloodGroup: formData.bloodGroup,
+              medicalHistory: {
+                allergies: formData.medicalHistory?.allergies || "",
+                currentMedications:
+                  formData.medicalHistory?.currentMedications || "",
+                chronicConditions:
+                  formData.medicalHistory?.chronicConditions || "",
+              },
+              emergencyContact: {
+                name: formData.emergencyContact?.name || "",
+                phone: formData.emergencyContact?.phone || "",
+                relationship: formData.emergencyContact?.relationship || "",
+              },
+            };
+
+      await updateProfile(payload);
       setIsEditing(false);
     } catch (error) {
       console.error(error);
@@ -256,19 +304,8 @@ const ProfilePage = ({ userType }: ProfileProps) => {
             <Label>Official date of birth</Label>
             <Input
               type="date"
-              value={
-                formData.dob
-                  ? new Date(formData.dob).toISOString().split("T")[0]
-                  : ""
-              }
-              onChange={(e) =>
-                handleInputChnage(
-                  "dob",
-                  e.target.value
-                    ? new Date(formData.dob).toISOString().split("T")[0]
-                    : ""
-                )
-              }
+              value={formatDateForInput(formData.dob)}
+              onChange={(e) => handleInputChnage("dob", e.target.value)}
               disabled={!isEditing}
               className="w-80"
             />
@@ -307,7 +344,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
               disabled={!isEditing}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select a bood group" />
+                <SelectValue placeholder="Select a blood group" />
               </SelectTrigger>
               <SelectContent>
                 {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map(
@@ -464,7 +501,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
         <Input
           value={formData.hospitalInfo?.name || ""}
           onChange={(e) =>
-            handleInputChnage("hospitalInfo?.name", e.target.value)
+            handleInputChnage("hospitalInfo.name", e.target.value)
           }
           disabled={!isEditing}
         />
@@ -475,7 +512,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
         <Textarea
           value={formData.hospitalInfo?.address || ""}
           onChange={(e) =>
-            handleInputChnage("hospitalInfo?.address", e.target.value)
+            handleInputChnage("hospitalInfo.address", e.target.value)
           }
           disabled={!isEditing}
           rows={3}
@@ -487,7 +524,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
         <Input
           value={formData.hospitalInfo?.city || ""}
           onChange={(e) =>
-            handleInputChnage("hospitalInfo?.city", e.target.value)
+            handleInputChnage("hospitalInfo.city", e.target.value)
           }
           disabled={!isEditing}
         />
@@ -504,7 +541,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
             type="date"
             value={formatDateForInput(formData.availabilityRange?.startDate)}
             onChange={(e) =>
-              handleInputChnage("availabilityRange?.startDate", e.target.value)
+              handleInputChnage("availabilityRange.startDate", e.target.value)
             }
             disabled={!isEditing}
           />
@@ -516,12 +553,13 @@ const ProfilePage = ({ userType }: ProfileProps) => {
             type="date"
             value={formatDateForInput(formData.availabilityRange?.endDate)}
             onChange={(e) =>
-              handleInputChnage("availabilityRange?.endDate", e.target.value)
+              handleInputChnage("availabilityRange.endDate", e.target.value)
             }
             disabled={!isEditing}
           />
         </div>
       </div>
+
       <div className="flex flex-col gap-2">
         <Label>Excluded Weekdays</Label>
         <div className="flex flex-wrap gap-2">
@@ -642,7 +680,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label>Phone Number</Label>
+        <Label>Email</Label>
         <Input value={formData.email || ""} disabled={true} />
       </div>
     </div>
@@ -697,22 +735,22 @@ const ProfilePage = ({ userType }: ProfileProps) => {
   const renderEmergencySection = () => (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <Label>Emerygency Contact Name</Label>
+        <Label>Emergency Contact Name</Label>
         <Input
           value={formData.emergencyContact?.name || ""}
           onChange={(e) =>
-            handleInputChnage("emergencyContact?.name", e.target.value)
+            handleInputChnage("emergencyContact.name", e.target.value)
           }
           disabled={!isEditing}
         />
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label>Emerygency Contact Phone</Label>
+        <Label>Emergency Contact Phone</Label>
         <Input
           value={formData.emergencyContact?.phone || ""}
           onChange={(e) =>
-            handleInputChnage("emergencyContact?.phone", e.target.value)
+            handleInputChnage("emergencyContact.phone", e.target.value)
           }
           disabled={!isEditing}
         />
@@ -723,13 +761,14 @@ const ProfilePage = ({ userType }: ProfileProps) => {
         <Input
           value={formData.emergencyContact?.relationship || ""}
           onChange={(e) =>
-            handleInputChnage("emergencyContact?.relationship", e.target.value)
+            handleInputChnage("emergencyContact.relationship", e.target.value)
           }
           disabled={!isEditing}
         />
       </div>
     </div>
   );
+
   const renderContent = () => {
     switch (activeSection) {
       case "about":
@@ -752,6 +791,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
   };
 
   if (!user) return <div>Loading...</div>;
+
   return (
     <>
       <Header showDashboardNav={true} />
@@ -792,6 +832,7 @@ const ProfilePage = ({ userType }: ProfileProps) => {
                 ))}
               </div>
             </div>
+
             <div className="lg:col-span-3">
               <Card>
                 <CardContent className="p-8">

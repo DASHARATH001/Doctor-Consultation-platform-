@@ -1,4 +1,5 @@
 "use client";
+import toast from "react-hot-toast";
 import { DoctorFormData, HospitalInfo } from "@/lib/types";
 import { userAuthStore } from "@/store/authStore";
 import React, { ChangeEvent, useState } from "react";
@@ -85,9 +86,9 @@ const DoctorOnboardingForm = () => {
         specialization: formData.specialization,
         category: formData.categories,
         qualification: formData.qualification,
-        experience: formData.experience,
+        experience: Number(formData.experience),
         about: formData.about,
-        fees: formData.fees,
+        fees: Number(formData.fees),
         hospitalInfo: formData.hospitalInfo,
         availabilityRange: {
           startDate: new Date(formData.availabilityRange.startDate),
@@ -97,11 +98,20 @@ const DoctorOnboardingForm = () => {
         dailyTimeRanges: formData.dailyTimeRanges,
         slotDurationMinutes: formData.slotDurationMinutes,
       });
-      router.push("/doctor/dashboard");
-    } catch (error) {
+
+      toast.success("Profile completed successfully");
+
+      setTimeout(() => {
+        router.push("/doctor/dashboard");
+      }, 800);
+    } catch (error: any) {
       console.error("Profile update failed", error);
+      toast.error(
+        error?.message || "Something went wrong while saving profile"
+      );
     }
   };
+
   const handleNext = (): void => {
     if (currentStep < 3) {
       setCurrentStep(currentStep + 1);

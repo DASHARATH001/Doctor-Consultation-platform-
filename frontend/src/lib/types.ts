@@ -18,7 +18,7 @@ export interface HospitalInfo {
 
 export interface DoctorFormData {
   specialization: string;
-  categories: string[]; // Explicitly typed as string array
+  categories: string[];
   qualification: string;
   experience: string;
   about: string;
@@ -29,12 +29,11 @@ export interface DoctorFormData {
   slotDurationMinutes?: number;
 }
 
-// ✅ Enhanced User Interface
 export interface User {
   id: string;
   name: string;
   email: string;
-  type: "doctor" | "patient"  | "admin";
+  type: "doctor" | "patient" | "admin";
   phone?: string;
   profileImage?: string;
   isVerified: boolean;
@@ -62,13 +61,14 @@ export interface User {
   qualification?: string;
   experience?: number;
   fees?: number;
+  licenseNumber?: string;
+  verificationStatus?: "pending" | "verified" | "rejected";
   hospitalInfo?: {
     name?: string;
     address?: string;
     city?: string;
   };
 
-  // ✅ Doctor availability fields
   availabilityRange?: {
     startDate?: string;
     endDate?: string;
@@ -80,7 +80,7 @@ export interface User {
   }>;
   slotDurationMinutes?: number;
 
-  // admin
+  // Admin
   role?: string;
   permissions?: {
     userManagement?: boolean;
@@ -90,7 +90,6 @@ export interface User {
   };
 }
 
-// interfaces/Doctor.ts
 export interface Doctor {
   _id: string;
   name: string;
@@ -112,12 +111,14 @@ export interface Doctor {
     excludedWeekdays: number[];
   };
   dailyTimeRanges: {
-    start: string; // e.g., "09:00"
-    end: string; // e.g., "12:00"
+    start: string;
+    end: string;
   }[];
   slotDurationMinutes: number;
   profileImage: string;
   isVerified: boolean;
+  licenseNumber?: string;
+  verificationStatus?: "pending" | "verified" | "rejected";
   createdAt: Date;
   updatedAt: Date;
 }
@@ -135,7 +136,6 @@ export interface DoctorFilters {
   limit?: number;
 }
 
-
 export interface DashboardStats {
   totalPatients: number;
   totalDoctors: number;
@@ -143,6 +143,11 @@ export interface DashboardStats {
   completedAppointments: number;
   pendingAppointments: number;
   totalRevenue: number;
+  doctorVerification?: {
+    pendingDoctors: number;
+    verifiedDoctors: number;
+    rejectedDoctors: number;
+  };
 }
 
 export interface MonthlyRevenue {
@@ -157,11 +162,13 @@ export interface UserManagementUser {
   _id: string;
   name: string;
   email: string;
-  type: 'patient' | 'doctor';
+  type: "patient" | "doctor";
   isActive?: boolean;
   isVerified?: boolean;
   createdAt: string;
   updatedAt: string;
+  licenseNumber?: string;
+  verificationStatus?: "pending" | "verified" | "rejected";
 }
 
 export interface PaymentRecord {
@@ -185,7 +192,10 @@ export interface ReportData {
       year: number;
       month: number;
     };
-    patients: number;
+    patients?: number;
+    Patients?: number;
+    doctors?: number;
+    Doctors?: number;
   }>;
   appointmentStats: Array<{
     _id: string;

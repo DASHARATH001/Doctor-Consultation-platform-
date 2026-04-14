@@ -12,16 +12,17 @@ import { Input } from "@/components/ui/input";
 import { UserManagementUser } from "@/lib/types";
 import { getWithAuth, putWithAuth } from "@/service/httpService";
 import { Calendar, Mail, Search, UserCheck, Users, UserX } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 
-const page = () => {
+const Page = () => {
   const [users, setUsers] = useState<UserManagementUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState<"all" | "patient" | "doctor">(
     "all"
   );
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchUsers();
@@ -29,10 +30,11 @@ const page = () => {
 
   const fetchUsers = async () => {
     try {
+      setLoading(true);
       const response = await getWithAuth("/admin/users");
-      setUsers(response.data);
+      setUsers(Array.isArray(response?.data) ? response.data : []);
     } catch (error) {
-      console.log(error);
+      console.error("Failed to fetch users:", error);
       toast.error("Failed to fetch users");
     } finally {
       setLoading(false);
@@ -44,12 +46,14 @@ const page = () => {
     currentStatus: boolean
   ) => {
     try {
+      setProcessingId(userId);
+
       await putWithAuth(`/admin/users/${userId}/status`, {
         isActive: !currentStatus,
       });
 
-      setUsers(
-        users.map((user) =>
+      setUsers((prev) =>
+        prev.map((user) =>
           user._id === userId ? { ...user, isActive: !currentStatus } : user
         )
       );
@@ -58,21 +62,34 @@ const page = () => {
         `User ${!currentStatus ? "activated" : "deactivated"} successfully`
       );
     } catch (error) {
-      toast.error("failed to update user status");
+      console.error("Failed to update user status:", error);
+      toast.error("Failed to update user status");
+    } finally {
+      setProcessingId(null);
     }
   };
 
-  const filteredUsers = users.filter((user) => {
-    const matchesSearch =
-      user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredUsers = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
 
-    const matchesType = filterType === "all" || user.type === filterType;
+    return users.filter((user) => {
+      const matchesSearch =
+        (user.name || "").toLowerCase().includes(term) ||
+        (user.email || "").toLowerCase().includes(term);
 
-    return matchesSearch && matchesType;
-  });
+      const matchesType = filterType === "all" || user.type === filterType;
 
-  console.log(users);
+      return matchesSearch && matchesType;
+    });
+  }, [users, searchTerm, filterType]);
+
+  const formatJoinedDate = (createdAt?: string) => {
+    if (!createdAt) return "N/A";
+    const date = new Date(createdAt);
+    if (isNaN(date.getTime())) return "N/A";
+    return date.toLocaleDateString();
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -80,6 +97,7 @@ const page = () => {
       </div>
     );
   }
+
   return (
     <div>
       <Card className="mb-6">
@@ -90,13 +108,9 @@ const page = () => {
 
         <CardContent>
           <div className="flex flex-col sm:flex-row gap-4">
-            {/* Search Input */}
             <div className="flex-1">
               <div className="relative">
-                <Search
-                  className="absolute left-3 top-1/2 transform -translate-y-1/2 
-           text-gray-400 w-4 h-4 "
-                />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                 <Input
                   placeholder="Search by name or email..."
                   value={searchTerm}
@@ -105,7 +119,8 @@ const page = () => {
                 />
               </div>
             </div>
-            <div className="flex gap-2">
+
+            <div className="flex gap-2 flex-wrap">
               <Button
                 variant={filterType === "all" ? "default" : "outline"}
                 onClick={() => setFilterType("all")}
@@ -151,6 +166,7 @@ const page = () => {
                   <th className="text-left py-3 px-4">Actions</th>
                 </tr>
               </thead>
+
               <tbody>
                 {filteredUsers.map((user) => (
                   <tr key={user._id} className="border-b hover:bg-gray-50">
@@ -159,10 +175,10 @@ const page = () => {
                         <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center mr-3">
                           <Users className="w-4 h-4 text-blue-600" />
                         </div>
-
                         <span className="font-medium">{user.name}</span>
                       </div>
                     </td>
+
                     <td className="py-3 px-4">
                       <div className="flex items-center">
                         <Mail className="h-4 w-4 text-gray-400 mr-2" />
@@ -190,10 +206,7 @@ const page = () => {
 
                     <td className="py-3 px-4">
                       {user.isVerified ? (
-                        <Badge
-                          variant="default"
-                          className="bg-green-100 text-green-800"
-                        >
+                        <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
                           <UserCheck className="h-3 w-3 mr-1" />
                           Verified
                         </Badge>
@@ -208,7 +221,7 @@ const page = () => {
                     <td className="py-3 px-4">
                       <div className="flex items-center text-sm text-gray-500">
                         <Calendar className="h-4 w-4 mr-1" />
-                        {new Date(user.createdAt).toLocaleDateString()}
+                        {formatJoinedDate(user.createdAt)}
                       </div>
                     </td>
 
@@ -216,10 +229,11 @@ const page = () => {
                       <Button
                         variant={user.isActive ? "destructive" : "default"}
                         size="sm"
+                        disabled={processingId === user._id}
                         onClick={() =>
                           handleToggleUserStatus(
                             user._id,
-                            user.isActive || false
+                            Boolean(user.isActive)
                           )
                         }
                       >
@@ -240,6 +254,7 @@ const page = () => {
                 ))}
               </tbody>
             </table>
+
             {filteredUsers.length === 0 && (
               <div className="text-center py-8">
                 <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
@@ -253,4 +268,4 @@ const page = () => {
   );
 };
 
-export default page;
+export default Page;

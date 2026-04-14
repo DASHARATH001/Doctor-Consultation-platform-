@@ -95,42 +95,97 @@ router.get("/me", authenticate, requireRole("doctor"), async (req, res) => {
 });
 
 //update doctor profile
+// update doctor profile
 router.put(
   "/onboarding/update",
   authenticate,
   requireRole("doctor"),
   [
-    body("name").optional().notEmpty(),
-    body("specialization").optional().notEmpty(),
-    body("qualification").optional().notEmpty(),
-    body("category").optional().notEmpty(),
+    body("name").optional({ checkFalsy: true }).notEmpty(),
+    body("specialization").optional({ checkFalsy: true }).notEmpty(),
+    body("qualification").optional({ checkFalsy: true }).notEmpty(),
+    body("category").optional().isArray(),
     body("experience").optional().isInt({ min: 0 }),
     body("about").optional().isString(),
     body("fees").optional().isInt({ min: 0 }),
+
     body("hospitalInfo").optional().isObject(),
-    body("availabilityRange.startDate").optional().isISO8601(),
-    body("availabilityRange.endDate").optional().isISO8601(),
+    body("hospitalInfo.name").optional().isString(),
+    body("hospitalInfo.address").optional().isString(),
+    body("hospitalInfo.city").optional().isString(),
+
+    body("availabilityRange").optional().isObject(),
+    body("availabilityRange.startDate").optional({ checkFalsy: true }).isString(),
+    body("availabilityRange.endDate").optional({ checkFalsy: true }).isString(),
     body("availabilityRange.excludedWeekdays").optional().isArray(),
-    body("dailyTimeRanges").isArray({ min: 1 }),
-    body("dailyTimeRanges.*.start").isString(),
-    body("dailyTimeRanges.*.end").isString(),
+
+    body("dailyTimeRanges").optional().isArray(),
+    body("dailyTimeRanges.*.start").optional({ checkFalsy: true }).isString(),
+    body("dailyTimeRanges.*.end").optional({ checkFalsy: true }).isString(),
+
     body("slotDurationMinutes").optional().isInt({ min: 5, max: 180 }),
+    body("profileImage").optional().isString(),
   ],
   validate,
   async (req, res) => {
     try {
       const updated = { ...req.body };
+
       delete updated.password;
-      updated.isVerified = true; //Mark profile as verified on update
-      const doc = await Doctor.findByIdAndUpdate(req.user._id, updated, {
-        new: true,
-      }).select("-password -googleId");
+      delete updated.email;
+      delete updated.googleId;
+      delete updated.isVerified;
+      delete updated.verificationStatus;
+      delete updated.licenseNumber;
+
+      if (
+        Array.isArray(updated.dailyTimeRanges) &&
+        updated.dailyTimeRanges.length > 0
+      ) {
+        updated.dailyTimeRanges = updated.dailyTimeRanges.filter(
+          (item) =>
+            item &&
+            typeof item.start === "string" &&
+            typeof item.end === "string" &&
+            item.start.trim() &&
+            item.end.trim()
+        );
+      }
+
+      if (
+        Array.isArray(updated.dailyTimeRanges) &&
+        updated.dailyTimeRanges.length === 0
+      ) {
+        delete updated.dailyTimeRanges;
+      }
+
+      if (
+        updated.availabilityRange &&
+        !updated.availabilityRange.startDate &&
+        !updated.availabilityRange.endDate &&
+        (!updated.availabilityRange.excludedWeekdays ||
+          updated.availabilityRange.excludedWeekdays.length === 0)
+      ) {
+        delete updated.availabilityRange;
+      }
+
+      const doc = await Doctor.findByIdAndUpdate(
+        req.user._id,
+        { $set: updated },
+        { new: true, runValidators: true }
+      ).select("-password -googleId");
+
+      if (!doc) {
+        return res.notFound("Doctor not found");
+      }
+
       res.ok(doc, "Profile updated");
     } catch (error) {
-      res.serverError("updated failed", [error.message]);
+      res.serverError("Profile update failed", [error.message]);
     }
   }
 );
+
 
 //doctor dashboard
 router.get(
@@ -204,7 +259,7 @@ router.get(
       const paidAppointment = await Appointment.find({
         doctorId,
         status: "Completed",
-        payoutStatus:'Paid'
+        payoutStatus: 'Paid'
       });
 
       const totalRevenue = paidAppointment.reduce(
@@ -224,7 +279,7 @@ router.get(
           totalPatients,
           todayAppointments: todayAppointments.length,
           totalRevenue,
-          completedAppointments:completedAppointmentCount,
+          completedAppointments: completedAppointmentCount,
           averageRating: 4.8,
         },
         todayAppointments,
@@ -236,7 +291,7 @@ router.get(
         },
       };
 
-      res.ok(dashboardData,'Dashboard data retrived')
+      res.ok(dashboardData, 'Dashboard data retrived')
     } catch (error) {
       console.error("Dashboard error", error);
       res.serverError("failed to fetch doctor dashboard", [error.message]);

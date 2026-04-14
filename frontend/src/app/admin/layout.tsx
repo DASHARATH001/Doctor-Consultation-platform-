@@ -7,6 +7,7 @@ import {
   Loader,
   LogOut,
   Users,
+  Stethoscope,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -70,6 +71,12 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       href: "/admin/users",
       icon: Users,
       current: pathName === "/admin/users",
+    },
+    {
+      name: "Doctors",
+      href: "/admin/doctors",
+      icon: Stethoscope,
+      current: pathName === "/admin/doctors",
     },
     {
       name: "Payments",
@@ -145,5 +152,3 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     </div>
   );
 }
-
-

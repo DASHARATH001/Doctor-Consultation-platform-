@@ -4,7 +4,11 @@ const validate = require("../middleware/validate.js");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const Admin = require("../modal/Admin.js");
-const { authenticate, requireAdmin, requirePermission } = require("../middleware/auth");
+const {
+  authenticate,
+  requireAdmin,
+  requirePermission,
+} = require("../middleware/auth");
 const Patient = require("../modal/Patient.js");
 const Doctor = require("../modal/Doctor.js");
 const Appointment = require("../modal/Appointment.js");
@@ -21,8 +25,9 @@ router.post(
   async (req, res) => {
     try {
       const admin = await Admin.findOne({ email: req.body.email });
+
       if (!admin || !admin.isActive) {
-        return res.forbidden("Invalid creadentials or inactive account");
+        return res.forbidden("Invalid credentials or inactive account");
       }
 
       const validatePassword = await bcrypt.compare(
@@ -31,7 +36,7 @@ router.post(
       );
 
       if (!validatePassword) {
-        return res.unauthorized("Invalid Creadentials");
+        return res.unauthorized("Invalid credentials");
       }
 
       admin.lastLogin = new Date();
@@ -64,7 +69,7 @@ router.get("/profile", authenticate, requireAdmin, async (req, res) => {
     const admin = await Admin.findById(req.user._id).select("-password");
     res.ok(admin, "Admin profile fetched successfully");
   } catch (error) {
-    res.serverError("Profile fetched failed", [error.message]);
+    res.serverError("Profile fetch failed", [error.message]);
   }
 });
 
@@ -74,19 +79,32 @@ router.get("/dashboard", authenticate, requireAdmin, async (req, res) => {
       totalPatients,
       totalDoctors,
       totalAppointments,
-      completedAppointments,
+      paidAppointmentsCount,
       pendingAppointments,
-      totalRevenue,
+      totalRevenueData,
+      pendingDoctors,
+      verifiedDoctors,
+      rejectedDoctors,
     ] = await Promise.all([
       Patient.countDocuments(),
       Doctor.countDocuments(),
       Appointment.countDocuments(),
-      Appointment.countDocuments({ status: "completed" }),
+      Appointment.countDocuments({ paymentStatus: "Paid" }),
       Appointment.countDocuments({ status: "Scheduled" }),
       Appointment.aggregate([
-        { $match: { status: "completed" } },
-        { $group: { _id: null, total: { $sum: "$totalAmount" } } },
+        {
+          $match: { paymentStatus: "Paid" },
+        },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$totalAmount" },
+          },
+        },
       ]),
+      Doctor.countDocuments({ verificationStatus: "pending" }),
+      Doctor.countDocuments({ verificationStatus: "verified" }),
+      Doctor.countDocuments({ verificationStatus: "rejected" }),
     ]);
 
     const sixMonthAgo = new Date();
@@ -95,7 +113,7 @@ router.get("/dashboard", authenticate, requireAdmin, async (req, res) => {
     const monthlyRevenue = await Appointment.aggregate([
       {
         $match: {
-          status: "Completed",
+          paymentStatus: "Paid",
           createdAt: { $gte: sixMonthAgo },
         },
       },
@@ -129,7 +147,6 @@ router.get("/dashboard", authenticate, requireAdmin, async (req, res) => {
         },
         { $sort: { "_id.year": 1, "_id.month": 1 } },
       ]),
-
       Appointment.aggregate([
         {
           $match: {
@@ -151,23 +168,25 @@ router.get("/dashboard", authenticate, requireAdmin, async (req, res) => {
           totalPatients,
           totalDoctors,
           totalAppointments,
-          completedAppointments,
+          completedAppointments: paidAppointmentsCount,
           pendingAppointments,
-          totalRevenue: totalRevenue[0]?.total || 0,
+          totalRevenue: totalRevenueData[0]?.total || 0,
+          doctorVerification: {
+            pendingDoctors,
+            verifiedDoctors,
+            rejectedDoctors,
+          },
         },
         monthlyRevenue,
         userGrowth,
         appointmentStats,
       },
-      "DashBoard data fetched successfully"
+      "Dashboard data fetched successfully"
     );
   } catch (error) {
-    res.serverError("DashBoard data fetch failed ", [error.message]);
+    res.serverError("Dashboard data fetch failed", [error.message]);
   }
 });
-
-
-
 // get all users
 router.get(
   "/users",
@@ -177,14 +196,9 @@ router.get(
   async (req, res) => {
     try {
       const { page = 1, limit = 10, type, search } = req.query;
-
-      const skip = (page - 1) * limit;
+      const skip = (Number(page) - 1) * Number(limit);
 
       let query = {};
-
-      if (type) {
-        query = { ...query, type };
-      }
 
       if (search) {
         query = {
@@ -200,15 +214,14 @@ router.get(
         Patient.find(query)
           .select("-password")
           .skip(skip)
-          .limit(parseInt(limit)),
-
+          .limit(Number(limit)),
         Doctor.find(query)
           .select("-password")
           .skip(skip)
-          .limit(parseInt(limit)),
+          .limit(Number(limit)),
       ]);
 
-      const users = [
+      let users = [
         ...patients.map((p) => ({
           ...p.toObject(),
           type: "patient",
@@ -219,20 +232,23 @@ router.get(
         })),
       ];
 
+      if (type === "patient" || type === "doctor") {
+        users = users.filter((u) => u.type === type);
+      }
+
       res.ok(users, "Users retrieved");
     } catch (error) {
-      res.serverError("Failed to fetch users ", [error.message]);
+      res.serverError("Failed to fetch users", [error.message]);
     }
   }
 );
 
-
 // update user status
 router.put(
-  '/users/:userId/status',
+  "/users/:userId/status",
   authenticate,
   requireAdmin,
-  requirePermission('userManagement'),
+  requirePermission("userManagement"),
   async (req, res) => {
     try {
       const { userId } = req.params;
@@ -248,23 +264,20 @@ router.put(
           userId,
           { isActive },
           { new: true }
-        ).select('-password');
-
+        ).select("-password");
       } else if (doctor) {
         updatedUser = await Doctor.findByIdAndUpdate(
           userId,
           { isActive },
           { new: true }
-        ).select('-password');
-
+        ).select("-password");
       } else {
-        return res.notFound('User not found');
+        return res.notFound("User not found");
       }
 
-      res.ok(updatedUser, 'User status updated');
-
+      res.ok(updatedUser, "User status updated");
     } catch (error) {
-      res.serverError('Failed to update user status', [error.message]);
+      res.serverError("Failed to update user status", [error.message]);
     }
   }
 );
@@ -277,7 +290,7 @@ router.get(
   async (req, res) => {
     try {
       const { page = 1, limit = 10, payoutStatus } = req.query;
-      const skip = (page - 1) * limit;
+      const skip = (Number(page) - 1) * Number(limit);
 
       let matchedQuery = { paymentStatus: "Paid" };
 
@@ -287,7 +300,6 @@ router.get(
 
       const appointments = await Appointment.aggregate([
         { $match: matchedQuery },
-
         {
           $lookup: {
             from: "doctors",
@@ -297,7 +309,6 @@ router.get(
           },
         },
         { $unwind: "$doctor" },
-
         {
           $lookup: {
             from: "patients",
@@ -307,7 +318,6 @@ router.get(
           },
         },
         { $unwind: "$patient" },
-
         {
           $project: {
             _id: 1,
@@ -327,26 +337,23 @@ router.get(
             createdAt: 1,
           },
         },
-
         { $sort: { createdAt: -1 } },
         { $skip: skip },
-        { $limit: parseInt(limit) },
+        { $limit: Number(limit) },
       ]);
 
-      res.ok(appointments, "Payment retrieved");
+      res.ok(appointments, "Payments retrieved");
     } catch (error) {
-      res.serverError("failed to fetch payments", [error.message]);
+      res.serverError("Failed to fetch payments", [error.message]);
     }
   }
 );
 
-
-
 router.put(
-  '/payments/:appointmentId/payout',
+  "/payments/:appointmentId/payout",
   authenticate,
   requireAdmin,
-  requirePermission('paymentManagement'),
+  requirePermission("paymentManagement"),
   async (req, res) => {
     try {
       const { appointmentId } = req.params;
@@ -355,23 +362,21 @@ router.put(
       const appointment = await Appointment.findById(appointmentId);
 
       if (!appointment) {
-        return res.notFound('Appointment not found');
+        return res.notFound("Appointment not found");
       }
 
-      if (appointment.paymentStatus !== 'Paid') {
+      if (appointment.paymentStatus !== "Paid") {
         return res.badRequest(
-          'Can only process payouts for paid appointments'
+          "Can only process payouts for paid appointments"
         );
       }
 
       const payoutAmount = appointment.consultationFees;
       const platformFees = appointment.platformFees;
 
-      const updateData = {
-        payoutStatus
-      };
+      const updateData = { payoutStatus };
 
-      if (payoutStatus === 'Paid') {
+      if (payoutStatus === "Paid") {
         updateData.payoutDate = new Date();
       }
 
@@ -380,8 +385,8 @@ router.put(
         updateData,
         { new: true }
       )
-        .populate('doctorId', 'name email')
-        .populate('patientId', 'name email');
+        .populate("doctorId", "name email")
+        .populate("patientId", "name email");
 
       res.ok(
         {
@@ -389,16 +394,101 @@ router.put(
           payoutAmount,
           platformFees,
           message:
-            payoutStatus === 'Paid'
+            payoutStatus === "Paid"
               ? `Payout marked as paid. Doctor receives ₹${payoutAmount}, Platform keeps ₹${platformFees}`
-              : `Payout ${payoutStatus.toLowerCase()} successfully`
+              : `Payout ${payoutStatus.toLowerCase()} successfully`,
         },
         `Payout ${payoutStatus.toLowerCase()} successfully`
       );
     } catch (error) {
-      res.serverError('Failed to process payment', [error.message]);
+      res.serverError("Failed to process payment", [error.message]);
+    }
+  }
+);
+
+// doctors list
+router.get(
+  "/doctors",
+  authenticate,
+  requireAdmin,
+  requirePermission("userManagement"),
+  async (req, res) => {
+    try {
+      const { status } = req.query;
+
+      const query = {};
+      if (status) {
+        query.verificationStatus = status;
+      }
+
+      const doctors = await Doctor.find(query)
+        .select(
+          "name email licenseNumber verificationStatus isVerified isActive createdAt"
+        )
+        .sort({ createdAt: -1 });
+
+      res.ok(doctors, "Doctors fetched successfully");
+    } catch (error) {
+      res.serverError("Failed to fetch doctors", [error.message]);
+    }
+  }
+);
+
+// approve doctor
+router.put(
+  "/doctors/:id/approve",
+  authenticate,
+  requireAdmin,
+  requirePermission("userManagement"),
+  async (req, res) => {
+    try {
+      const doctor = await Doctor.findByIdAndUpdate(
+        req.params.id,
+        {
+          verificationStatus: "verified",
+          isVerified: true,
+          isActive: true,
+        },
+        { new: true }
+      ).select("-password");
+
+      if (!doctor) return res.notFound("Doctor not found");
+
+      res.ok(doctor, "Doctor approved successfully");
+    } catch (error) {
+      res.serverError("Approval failed", [error.message]);
+    }
+  }
+);
+
+// reject doctor
+router.put(
+  "/doctors/:id/reject",
+  authenticate,
+  requireAdmin,
+  requirePermission("userManagement"),
+  async (req, res) => {
+    try {
+      const doctor = await Doctor.findByIdAndUpdate(
+        req.params.id,
+        {
+          verificationStatus: "rejected",
+          isVerified: false,
+          isActive: false,
+        },
+        { new: true }
+      ).select("-password");
+
+      if (!doctor) return res.notFound("Doctor not found");
+
+      res.ok(doctor, "Doctor rejected successfully");
+    } catch (error) {
+      res.serverError("Reject failed", [error.message]);
     }
   }
 );
 
 module.exports = router;
+
+
+

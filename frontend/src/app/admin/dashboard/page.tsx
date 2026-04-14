@@ -9,7 +9,15 @@ import {
 } from "@/components/ui/card";
 import { DashboardStats, MonthlyRevenue, ReportData } from "@/lib/types";
 import { getWithAuth } from "@/service/httpService";
-import { Calendar, UserCheck, UserCog, Users } from "lucide-react";
+import {
+  Calendar,
+  UserCheck,
+  UserCog,
+  Users,
+  Clock3,
+  BadgeCheck,
+  UserX,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import {
@@ -37,7 +45,7 @@ const page = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      const response = await getWithAuth("/admin/dashboard"); // ✅ FIX
+      const response = await getWithAuth("/admin/dashboard");
       setStats(response.data?.stats || null);
       setMonthlyRevenue(response.data?.monthlyRevenue || []);
       setReportData({
@@ -84,8 +92,8 @@ const page = () => {
         "en-US",
         { month: "short" }
       ),
-      patients: item.patients,
-      doctors: item.doctors,
+      patients: item.Patients || item.patients || 0,
+      doctors: item.Doctors || item.doctors || 0,
     }));
   };
 
@@ -98,6 +106,7 @@ const page = () => {
   }
 
   const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"];
+
   return (
     <div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -153,7 +162,7 @@ const page = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold ">
-              {stats?.totalRevenue || 0}
+              ₹{stats?.totalRevenue || 0}
             </div>
             <p className="text-xs text-muted-foreground">
               From completed consultations
@@ -161,6 +170,60 @@ const page = () => {
           </CardContent>
         </Card>
       </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Pending Doctor Verification
+            </CardTitle>
+            <Clock3 className="h-4 w-4 text-yellow-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {stats?.doctorVerification?.pendingDoctors || 0}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Doctors waiting for approval
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Verified Doctors
+            </CardTitle>
+            <BadgeCheck className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {stats?.doctorVerification?.verifiedDoctors || 0}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Approved and active doctors
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Rejected Doctors
+            </CardTitle>
+            <UserX className="h-4 w-4 text-red-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {stats?.doctorVerification?.rejectedDoctors || 0}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Rejected verification requests
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <Card>
           <CardHeader>
@@ -177,7 +240,7 @@ const page = () => {
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="month" />
                   <YAxis />
-                  <Tooltip formatter={(value) => [`$${value}`, "Revenue"]} />
+                  <Tooltip formatter={(value) => [`₹${value}`, "Revenue"]} />
                   <Line
                     type="monotone"
                     dataKey="revenue"
@@ -226,6 +289,7 @@ const page = () => {
                       />
                     ))}
                   </Pie>
+                  <Tooltip />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -264,22 +328,31 @@ const page = () => {
             <CardDescription>Common administrative tasks</CardDescription>
           </CardHeader>
 
-          <CardContent className="space-y-2" >
+          <CardContent className="space-y-2">
             <Button
               className="w-full justify-start"
               variant="outline"
               onClick={() => router.push("/admin/users")}
             >
-              <UserCog />
+              <UserCog className="h-4 w-4 mr-2" />
               Manage Users
             </Button>
 
             <Button
               className="w-full justify-start"
               variant="outline"
-              onClick={() => router.push("/admin/paymets")}
+              onClick={() => router.push("/admin/doctors")}
             >
-              <UserCog className="h-4 w-4 mr-2" />
+              <UserCheck className="h-4 w-4 mr-2" />
+              Verify Doctors
+            </Button>
+
+            <Button
+              className="w-full justify-start"
+              variant="outline"
+              onClick={() => router.push("/admin/payments")}
+            >
+              <Calendar className="h-4 w-4 mr-2" />
               Process Payments
             </Button>
           </CardContent>
